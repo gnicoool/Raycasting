@@ -22,9 +22,9 @@ const FOV: f32 = PI / 3.0;
 
 fn cell_color(cell: char) -> u32 {
     match cell {
-        '+' => 0x00AAFF, // columnas
-        '-' => 0xFF5555, // paredes horizontales
-        '|' => 0xFF5555, // paredes verticales
+        '+' => 0x00FF00, // columnas
+        '-' => 0x0000FF, // paredes horizontales
+        '|' => 0x0000FF, // paredes verticales
         'g' | 'G' => 0x00FF00, // meta
         _ => 0xFFDDDD,   // cualquier otra cosa
     }
@@ -69,7 +69,51 @@ fn render(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
     for i in 0..NUM_RAYS {
         let ray_fraction = i as f32 / (NUM_RAYS - 1) as f32; // de 0.0 a 1.0
         let angle = player.a - FOV / 2.0 + FOV * ray_fraction;
-        cast_ray(framebuffer, maze, player, angle, BLOCK_SIZE);
+        cast_ray(framebuffer, maze, player, angle, BLOCK_SIZE, true);
+    }
+}
+
+fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
+    let w = framebuffer.width as f32;
+    let h = framebuffer.height as f32;
+
+    let horizonte = h / 2.0;
+    let d_plano = (w / 2.0) / (FOV / 2.0).tan();
+    let delta_b = FOV / (w - 1.0);
+
+    for i in 0..framebuffer.width {
+        // ángulo del rayo 
+        let b_i = -FOV / 2.0 + delta_b * i as f32;
+        let angle = player.a + b_i;
+
+        let intersect = cast_ray(framebuffer, maze, player, angle, BLOCK_SIZE, false);
+
+        let distancia_corregida = (intersect.distance * b_i.cos()).max(0.0001);
+
+        let altura = BLOCK_SIZE as f32 / distancia_corregida * d_plano;
+
+        let mut arriba = horizonte - altura / 2.0;
+        let mut abajo = horizonte + altura / 2.0;
+        arriba = arriba.max(0.0).min(h);
+        abajo = abajo.max(0.0).min(h);
+
+        // techo
+        framebuffer.set_current_color(0x333355);
+        for y in 0..arriba as usize {
+            framebuffer.point(i, y);
+        }
+
+        // pared, con sombreado simple para dar sensación de volumen
+        framebuffer.set_current_color(cell_color(intersect.impact));
+        for y in arriba as usize..abajo as usize {
+            framebuffer.point(i, y);
+        }
+
+        // piso
+        framebuffer.set_current_color(0x000000);
+        for y in abajo as usize..framebuffer.height {
+            framebuffer.point(i, y);
+        }
     }
 }
 
@@ -93,8 +137,17 @@ fn main() {
     )
     .unwrap();
 
+    let mut show_minimap = false;
+    let mut m_was_down = false;
+
     while window.is_open() && !window.is_key_down(Key::Escape) {
         process_events(&window, &mut player);
+
+        let m_is_down = window.is_key_down(Key::M);
+        if m_is_down && !m_was_down {
+            show_minimap = !show_minimap;
+        }
+        m_was_down = m_is_down;
 
         // ¿el jugador llegó a la meta? Se traduce su posición en píxeles a la
         // celda que ocupa y se revisa si esa celda es la marca `g`.
@@ -107,7 +160,11 @@ fn main() {
 
         framebuffer.clear();
 
-        render(&mut framebuffer, &maze, &player);
+        if show_minimap {
+            render(&mut framebuffer, &maze, &player);
+        }else {
+            render_3d(&mut framebuffer, &maze, &player);
+        }
 
         window
             .update_with_buffer(&framebuffer.buffer, framebuffer_width, framebuffer_height)
