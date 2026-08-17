@@ -20,6 +20,14 @@ const NUM_RAYS: usize = 5;
 /// Amplitud del campo de visión (field of view), en radianes.
 const FOV: f32 = PI / 3.0;
 
+// Hace mas oscuro el color de la pared
+fn shade(color: u32) -> u32 {
+    let r = (color >> 16) & 0xFF;
+    let g = (color >> 8) & 0xFF;
+    let b = color & 0xFF;
+    ((r / 2) << 16) | ((g / 2) << 8) | (b / 2)
+}
+
 fn cell_color(cell: char) -> u32 {
     match cell {
         '+' => 0x00FF00, // columnas
@@ -103,8 +111,12 @@ fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
             framebuffer.point(i, y);
         }
 
-        // pared, con sombreado simple para dar sensación de volumen
-        framebuffer.set_current_color(cell_color(intersect.impact));
+        // Se oscurece la pared si es una pared horizontal
+        let mut color = cell_color(intersect.impact);
+        if intersect.side == 1 {
+            color = shade(color);
+        }
+        framebuffer.set_current_color(color);
         for y in arriba as usize..abajo as usize {
             framebuffer.point(i, y);
         }
@@ -122,7 +134,7 @@ fn main() {
     let window_height = 900;
     let framebuffer_width = 1300;
     let framebuffer_height = 900;
-    let frame_delay = Duration::from_millis(16);
+    let frame_delay = Duration::from_millis(30);
 
     let (maze, mut player) = load_maze("./maze.txt", BLOCK_SIZE);
 
