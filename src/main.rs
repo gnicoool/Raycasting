@@ -153,7 +153,7 @@ fn main() {
     let mut m_was_down = false;
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
-        process_events(&window, &mut player);
+        process_events(&window, &mut player, &maze, BLOCK_SIZE);
 
         let m_is_down = window.is_key_down(Key::M);
         if m_is_down && !m_was_down {
