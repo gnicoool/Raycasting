@@ -5,6 +5,7 @@ use crate::caster::cast_ray;
 use crate::framebuffer::Framebuffer;
 use crate::maze::Maze;
 use crate::player::Player;
+use crate::texture::Texture;
 use crate::BLOCK_SIZE;
 
 /// Amplitud del campo de visión (field of view), en radianes.
@@ -158,7 +159,21 @@ pub fn render_timer(framebuffer: &mut Framebuffer, maze: &Maze, remaining: Durat
     draw_text(framebuffer, MINIMAP_MARGIN, yo, 4, &text, color);
 }
 
-pub fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
+fn texture_for_cell<'a>(cell: char, wall_texture: &'a Texture, column_texture: &'a Texture) -> Option<&'a Texture> {
+    match cell {
+        '+' => Some(column_texture),
+        '-' | '|' => Some(wall_texture),
+        _ => None,
+    }
+}
+
+pub fn render_3d(
+    framebuffer: &mut Framebuffer,
+    maze: &Maze,
+    player: &Player,
+    wall_texture: &Texture,
+    column_texture: &Texture,
+) {
     let w = framebuffer.width as f32;
     let h = framebuffer.height as f32;
 
@@ -167,7 +182,7 @@ pub fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
     let delta_b = FOV / (w - 1.0);
 
     for i in 0..framebuffer.width {
-        // ángulo del rayo 
+        // ángulo del rayo
         let b_i = -FOV / 2.0 + delta_b * i as f32;
         let angle = player.a + b_i;
 
@@ -177,10 +192,12 @@ pub fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
 
         let altura = BLOCK_SIZE as f32 / distancia_corregida * d_plano;
 
-        let mut arriba = horizonte - altura / 2.0;
-        let mut abajo = horizonte + altura / 2.0;
-        arriba = arriba.max(0.0).min(h);
-        abajo = abajo.max(0.0).min(h);
+        let techo_pared = horizonte - altura / 2.0;
+        let piso_pared = horizonte + altura / 2.0;
+        let altura_total = altura.max(1.0);
+
+        let arriba = techo_pared.max(0.0).min(h);
+        let abajo = piso_pared.max(0.0).min(h);
 
         // techo
         framebuffer.set_current_color(0x333355);
@@ -188,13 +205,23 @@ pub fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
             framebuffer.point(i, y);
         }
 
-        // Se oscurece la pared si es una pared horizontal
-        let mut color = cell_color(intersect.impact);
-        if intersect.side == 1 {
-            color = shade(color);
-        }
-        framebuffer.set_current_color(color);
+        let texture = texture_for_cell(intersect.impact, wall_texture, column_texture);
+
         for y in arriba as usize..abajo as usize {
+            let mut color = match texture {
+                Some(tex) => {
+                    let tex_x = (intersect.hit_offset * tex.width as f32) as usize;
+                    let ty_ratio = (y as f32 - techo_pared) / altura_total;
+                    let tex_y = (ty_ratio * tex.height as f32) as usize;
+                    tex.get_pixel(tex_x, tex_y)
+                }
+                None => cell_color(intersect.impact),
+            };
+            // Se oscurece la pared si es una pared horizontal, para dar profundidad
+            if intersect.side == 1 {
+                color = shade(color);
+            }
+            framebuffer.set_current_color(color);
             framebuffer.point(i, y);
         }
 
@@ -202,6 +229,18 @@ pub fn render_3d(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
         framebuffer.set_current_color(0x000000);
         for y in abajo as usize..framebuffer.height {
             framebuffer.point(i, y);
+        }
+    }
+}
+
+/// Dibuja una imagen escalada a todo el framebuffer.
+pub fn render_end_screen(framebuffer: &mut Framebuffer, image: &Texture) {
+    for y in 0..framebuffer.height {
+        let tex_y = y * image.height / framebuffer.height;
+        for x in 0..framebuffer.width {
+            let tex_x = x * image.width / framebuffer.width;
+            framebuffer.set_current_color(image.get_pixel(tex_x, tex_y));
+            framebuffer.point(x, y);
         }
     }
 }

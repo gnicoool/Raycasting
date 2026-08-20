@@ -7,6 +7,9 @@ pub struct Intersect {
     pub distance: f32,
     pub impact: char,
     pub side: u8,
+    /// Posición fraccional (0.0-1.0) del impacto a lo largo de la cara de la
+    /// pared, usada para elegir la columna de la textura.
+    pub hit_offset: f32,
 }
 
 pub fn cast_ray(
@@ -89,6 +92,16 @@ pub fn cast_ray(
             };
             let distance = dist_cells * block_size;
 
+            // Punto exacto (en unidades de celda) donde el rayo cruzó la cara
+            // de la pared; su parte fraccional indica qué columna de la
+            // textura corresponde a este rayo.
+            let wall_hit = if side == 0 {
+                pos_y + dist_cells * ray_dir_y
+            } else {
+                pos_x + dist_cells * ray_dir_x
+            };
+            let hit_offset = wall_hit - wall_hit.floor();
+
             if draw {
                 framebuffer.set_current_color(0xFFDDDD);
                 let steps = distance as i32;
@@ -99,7 +112,7 @@ pub fn cast_ray(
                 }
             }
 
-            return Intersect { distance, impact: cell, side };
+            return Intersect { distance, impact: cell, side, hit_offset };
         }
     }
 }
