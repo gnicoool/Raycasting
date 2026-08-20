@@ -14,11 +14,11 @@ use crate::player::{process_events, Player};
 
 const BLOCK_SIZE: usize = 100;
 
-/// Cantidad de rayos que se lanzan en abanico para formar el campo de visión.
-const NUM_RAYS: usize = 5;
-
 /// Amplitud del campo de visión (field of view), en radianes.
 const FOV: f32 = PI / 3.0;
+
+const MINIMAP_CELL_SIZE: usize = 10;
+const MINIMAP_MARGIN: usize = 20;
 
 // Hace mas oscuro el color de la pared
 fn shade(color: u32) -> u32 {
@@ -38,46 +38,59 @@ fn cell_color(cell: char) -> u32 {
     }
 }
 
-fn draw_cell(framebuffer: &mut Framebuffer, xo: usize, yo: usize, cell: char) {
+fn draw_cell(framebuffer: &mut Framebuffer, xo: usize, yo: usize, cell_size: usize, cell: char) {
     if cell == ' ' {
         return;
     }
 
     framebuffer.set_current_color(cell_color(cell));
 
-    for x in xo..xo + BLOCK_SIZE {
-        for y in yo..yo + BLOCK_SIZE {
+    for x in xo..xo + cell_size {
+        for y in yo..yo + cell_size {
             framebuffer.point(x, y);
         }
     }
 }
 
-fn render(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
-    for (row, line) in maze.iter().enumerate() {
-        for (col, &cell) in line.iter().enumerate() {
-            draw_cell(framebuffer, col * BLOCK_SIZE, row * BLOCK_SIZE, cell);
-        }
-    }
+/// Dibuja mapa encima del 3D en la esquina
+fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
+    let rows = maze.len();
+    let cols = maze.iter().map(|line| line.len()).max().unwrap_or(0);
+    let map_width = cols * MINIMAP_CELL_SIZE;
+    let map_height = rows * MINIMAP_CELL_SIZE;
 
-    framebuffer.set_current_color(0xFFFF00);
-    
-    let px = player.pos.x as usize;
-    let py = player.pos.y as usize;
-
-    for x in px.saturating_sub(3)..=px + 3 {
-        for y in py.saturating_sub(3)..=py + 3 {
+    framebuffer.set_current_color(0x111111);
+    for x in MINIMAP_MARGIN..MINIMAP_MARGIN + map_width {
+        for y in MINIMAP_MARGIN..MINIMAP_MARGIN + map_height {
             framebuffer.point(x, y);
         }
     }
 
-    // lanza un abanico de rayos centrado en la dirección de vista del jugador.
-    // El campo de visión (FOV) se reparte de forma pareja entre los NUM_RAYS
-    // rayos: el primero apunta a `a - FOV/2`, el último a `a + FOV/2` y el del
-    // medio coincide con la dirección de vista.
-    for i in 0..NUM_RAYS {
-        let ray_fraction = i as f32 / (NUM_RAYS - 1) as f32; // de 0.0 a 1.0
-        let angle = player.a - FOV / 2.0 + FOV * ray_fraction;
-        cast_ray(framebuffer, maze, player, angle, BLOCK_SIZE, true);
+    for (row, line) in maze.iter().enumerate() {
+        for (col, &cell) in line.iter().enumerate() {
+            let xo = MINIMAP_MARGIN + col * MINIMAP_CELL_SIZE;
+            let yo = MINIMAP_MARGIN + row * MINIMAP_CELL_SIZE;
+            draw_cell(framebuffer, xo, yo, MINIMAP_CELL_SIZE, cell);
+        }
+    }
+
+    let scale = MINIMAP_CELL_SIZE as f32 / BLOCK_SIZE as f32;
+    let player_x = MINIMAP_MARGIN + (player.pos.x * scale) as usize;
+    let player_y = MINIMAP_MARGIN + (player.pos.y * scale) as usize;
+
+    framebuffer.set_current_color(0xFFFF00);
+    for x in player_x.saturating_sub(2)..=player_x + 2 {
+        for y in player_y.saturating_sub(2)..=player_y + 2 {
+            framebuffer.point(x, y);
+        }
+    }
+
+    framebuffer.set_current_color(0xFFFFFF);
+    let heading_len = (MINIMAP_CELL_SIZE * 2) as i32;
+    for s in 0..heading_len {
+        let x = (player_x as f32 + s as f32 * player.a.cos()) as usize;
+        let y = (player_y as f32 + s as f32 * player.a.sin()) as usize;
+        framebuffer.point(x, y);
     }
 }
 
@@ -149,17 +162,8 @@ fn main() {
     )
     .unwrap();
 
-    let mut show_minimap = false;
-    let mut m_was_down = false;
-
     while window.is_open() && !window.is_key_down(Key::Escape) {
         process_events(&window, &mut player, &maze, BLOCK_SIZE);
-
-        let m_is_down = window.is_key_down(Key::M);
-        if m_is_down && !m_was_down {
-            show_minimap = !show_minimap;
-        }
-        m_was_down = m_is_down;
 
         // ¿el jugador llegó a la meta? Se traduce su posición en píxeles a la
         // celda que ocupa y se revisa si esa celda es la marca `g`.
@@ -172,12 +176,10 @@ fn main() {
 
         framebuffer.clear();
 
-        if show_minimap {
-            render(&mut framebuffer, &maze, &player);
-        }else {
-            render_3d(&mut framebuffer, &maze, &player);
-        }
+        render_3d(&mut framebuffer, &maze, &player);
 
+        render_minimap(&mut framebuffer, &maze, &player);
+        
         window
             .update_with_buffer(&framebuffer.buffer, framebuffer_width, framebuffer_height)
             .unwrap();
