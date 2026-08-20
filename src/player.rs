@@ -1,25 +1,13 @@
 use minifb::{Key, MouseMode, Window};
 use nalgebra_glm::Vec2;
 use std::f32::consts::PI;
-use crate::maze::Maze;
+use crate::maze::{Maze, is_wall};
 
 pub struct Player {
     pub pos: Vec2,
     pub a: f32,
     pub use_mouse: bool,
     pub y_was_down: bool,
-}
-
-//Verifica si la posicion es pared, false si es camino libre
-pub fn is_wall(maze: &Maze, block_size: usize, pos: Vec2) -> bool {
-    let x = pos.x as usize / block_size;
-    let y = pos.y as usize / block_size;
-
-    if y >= maze.len() || x >= maze[y].len() {
-        return true;
-    }
-
-    !matches!(maze[y][x], ' ' | 'g' | 'G')
 }
 
 pub fn process_events(window: &Window, player: &mut Player, maze: &Maze, block_size: usize) {

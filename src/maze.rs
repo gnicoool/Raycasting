@@ -47,3 +47,15 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
 
     (maze, player)
 }
+
+//Verifica si la posicion es pared, false si es camino libre
+pub fn is_wall(maze: &Maze, block_size: usize, pos: Vec2) -> bool {
+    let x = pos.x as usize / block_size;
+    let y = pos.y as usize / block_size;
+
+    if y >= maze.len() || x >= maze[y].len() {
+        return true;
+    }
+
+    !matches!(maze[y][x], ' ' | 'g' | 'G')
+}
