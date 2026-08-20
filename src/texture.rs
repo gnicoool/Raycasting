@@ -2,6 +2,7 @@ pub struct Texture {
     pub width: usize,
     pub height: usize,
     data: Vec<u32>,
+    alpha: Vec<u8>,
 }
 
 impl Texture {
@@ -13,20 +14,28 @@ impl Texture {
         let width = img.width() as usize;
         let height = img.height() as usize;
 
-        let data = img
-            .pixels()
-            .map(|p| {
-                let [r, g, b, _a] = p.0;
-                ((r as u32) << 16) | ((g as u32) << 8) | b as u32
-            })
-            .collect();
+        let mut data = Vec::with_capacity(width * height);
+        let mut alpha = Vec::with_capacity(width * height);
 
-        Texture { width, height, data }
+        for p in img.pixels() {
+            let [r, g, b, a] = p.0;
+            data.push(((r as u32) << 16) | ((g as u32) << 8) | b as u32);
+            alpha.push(a);
+        }
+
+        Texture { width, height, data, alpha }
     }
 
     pub fn get_pixel(&self, x: usize, y: usize) -> u32 {
         let x = x.min(self.width - 1);
         let y = y.min(self.height - 1);
         self.data[y * self.width + x]
+    }
+
+    //Devuelve opacidad
+    pub fn get_alpha(&self, x: usize, y: usize) -> u8 {
+        let x = x.min(self.width - 1);
+        let y = y.min(self.height - 1);
+        self.alpha[y * self.width + x]
     }
 }

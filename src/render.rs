@@ -232,15 +232,3 @@ pub fn render_3d(
         }
     }
 }
-
-/// Dibuja una imagen escalada a todo el framebuffer.
-pub fn render_end_screen(framebuffer: &mut Framebuffer, image: &Texture) {
-    for y in 0..framebuffer.height {
-        let tex_y = y * image.height / framebuffer.height;
-        for x in 0..framebuffer.width {
-            let tex_x = x * image.width / framebuffer.width;
-            framebuffer.set_current_color(image.get_pixel(tex_x, tex_y));
-            framebuffer.point(x, y);
-        }
-    }
-}

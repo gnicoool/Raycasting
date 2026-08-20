@@ -1,6 +1,7 @@
 mod caster;
 mod framebuffer;
 mod maze;
+mod pantalla;
 mod player;
 mod render;
 mod texture;
@@ -10,13 +11,21 @@ use minifb::{Key, Window, WindowOptions};
 
 use crate::framebuffer::Framebuffer;
 use crate::maze::load_maze;
+use crate::pantalla::{render_gameover_screen, render_success_screen, render_welcome_screen};
 use crate::player::process_events;
-use crate::render::{render_3d, render_end_screen, render_minimap, render_timer};
+use crate::render::{render_3d, render_minimap, render_timer};
 use crate::texture::Texture;
 
 pub const BLOCK_SIZE: usize = 100;
 
 const TIME_LIMIT: Duration = Duration::from_secs(60);
+
+enum GameState {
+    Welcome,
+    Playing,
+    Success,
+    TimeUp,
+}
 
 fn main() {
     let window_width = 1300;
@@ -25,11 +34,23 @@ fn main() {
     let framebuffer_height = 900;
     let frame_delay = Duration::from_millis(30);
 
-    let (maze, mut player) = load_maze("./maze.txt", BLOCK_SIZE);
-
     let wall_texture = Texture::from_file("./images/textures/arcade.png");
     let column_texture = Texture::from_file("./images/textures/column.png");
-    let gameover_texture = Texture::from_file("./images/image.png");
+
+    let sprites = [
+        Texture::from_file("./images/sprites/ghost_red.png"),
+        Texture::from_file("./images/sprites/ghost_pink.png"),
+        Texture::from_file("./images/sprites/ghost_orange.png"),
+        Texture::from_file("./images/sprites/ghost_cyan.png"),
+        Texture::from_file("./images/sprites/pacman.png"),
+        Texture::from_file("./images/sprites/deadghost.png"),
+        Texture::from_file("./images/sprites/deadghost2.png"),
+    ];
+
+    let gameover_sprites = [
+        Texture::from_file("./images/sprites/deadghost.png"),
+        Texture::from_file("./images/sprites/deadghost2.png"),
+    ];
 
     let mut framebuffer = Framebuffer::new(framebuffer_width, framebuffer_height);
     framebuffer.set_background_color(0x333355);
@@ -42,46 +63,70 @@ fn main() {
     )
     .unwrap();
 
-    let start_time = Instant::now();
+    let (mut maze, mut player) = load_maze("./maze.txt", BLOCK_SIZE);
+    let mut start_time = Instant::now();
+    let mut state = GameState::Welcome;
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
-        let remaining = TIME_LIMIT.saturating_sub(start_time.elapsed());
-        if remaining.is_zero() {
-            println!("¡Se acabó el tiempo!");
-            while window.is_open() && !window.is_key_down(Key::Escape) {
-                framebuffer.clear();
-                render_end_screen(&mut framebuffer, &gameover_texture);
-                window
-                    .update_with_buffer(&framebuffer.buffer, framebuffer_width, framebuffer_height)
-                    .unwrap();
-                std::thread::sleep(frame_delay);
-            }
-            break;
-        }
-
-        process_events(&window, &mut player, &maze, BLOCK_SIZE);
-
-        // ¿el jugador llegó a la meta? Se traduce su posición en píxeles a la
-        // celda que ocupa y se revisa si esa celda es la marca `g`.
-        let i = player.pos.x as usize / BLOCK_SIZE;
-        let j = player.pos.y as usize / BLOCK_SIZE;
-        if maze.get(j).and_then(|row| row.get(i)) == Some(&'g') {
-            println!("¡Meta alcanzada! Fin del juego.");
-            break;
-        }
+        let frame_start = Instant::now();
 
         framebuffer.clear();
 
-        render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
+        match state {
+            GameState::Welcome => {
+                render_welcome_screen(&mut framebuffer, &sprites);
+                if window.is_key_down(Key::Enter) {
+                    let (m, p) = load_maze("./maze.txt", BLOCK_SIZE);
+                    maze = m;
+                    player = p;
+                    start_time = Instant::now();
+                    state = GameState::Playing;
+                }
+            }
+            GameState::Playing => {
+                let remaining = TIME_LIMIT.saturating_sub(start_time.elapsed());
 
-        render_minimap(&mut framebuffer, &maze, &player);
+                if remaining.is_zero() {
+                    println!("¡Se acabó el tiempo!");
+                    state = GameState::TimeUp;
+                    render_gameover_screen(&mut framebuffer, &gameover_sprites);
+                } else {
+                    process_events(&window, &mut player, &maze, BLOCK_SIZE);
 
-        render_timer(&mut framebuffer, &maze, remaining);
+                    // ¿el jugador llegó a la meta? Se traduce su posición en píxeles a la
+                    // celda que ocupa y se revisa si esa celda es la marca `g`.
+                    let i = player.pos.x as usize / BLOCK_SIZE;
+                    let j = player.pos.y as usize / BLOCK_SIZE;
+                    if maze.get(j).and_then(|row| row.get(i)) == Some(&'g') {
+                        println!("¡Meta alcanzada!");
+                        state = GameState::Success;
+                        render_success_screen(&mut framebuffer, &sprites);
+                    } else {
+                        render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
+                        render_minimap(&mut framebuffer, &maze, &player);
+                        render_timer(&mut framebuffer, &maze, remaining);
+                    }
+                }
+            }
+            GameState::Success | GameState::TimeUp => {
+                match state {
+                    GameState::Success => render_success_screen(&mut framebuffer, &sprites),
+                    _ => render_gameover_screen(&mut framebuffer, &gameover_sprites),
+                }
+                if window.is_key_down(Key::R) {
+                    let (m, p) = load_maze("./maze.txt", BLOCK_SIZE);
+                    maze = m;
+                    player = p;
+                    start_time = Instant::now();
+                    state = GameState::Playing;
+                }
+            }
+        }
 
         window
             .update_with_buffer(&framebuffer.buffer, framebuffer_width, framebuffer_height)
             .unwrap();
 
-        std::thread::sleep(frame_delay);
+        std::thread::sleep(frame_delay.saturating_sub(frame_start.elapsed()));
     }
 }
