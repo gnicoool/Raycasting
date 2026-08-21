@@ -5,6 +5,7 @@ mod pantalla;
 mod player;
 mod render;
 mod texture;
+mod audio;
 
 use std::time::{Duration, Instant};
 use minifb::{Key, Window, WindowOptions};
@@ -15,6 +16,7 @@ use crate::pantalla::{render_gameover_screen, render_success_screen, render_welc
 use crate::player::process_events;
 use crate::render::{render_3d, render_minimap, render_timer};
 use crate::texture::Texture;
+use crate::audio::AudioManager;
 
 pub const BLOCK_SIZE: usize = 100;
 
@@ -34,22 +36,24 @@ fn main() {
     let framebuffer_height = 900;
     let frame_delay = Duration::from_millis(30);
 
-    let wall_texture = Texture::from_file("./images/textures/arcade.png");
-    let column_texture = Texture::from_file("./images/textures/column.png");
+    let mut audio_manager = AudioManager::new();
+
+    let wall_texture = Texture::from_file("./assets/textures/arcade.png");
+    let column_texture = Texture::from_file("./assets/textures/column.png");
 
     let sprites = [
-        Texture::from_file("./images/sprites/ghost_red.png"),
-        Texture::from_file("./images/sprites/ghost_pink.png"),
-        Texture::from_file("./images/sprites/ghost_orange.png"),
-        Texture::from_file("./images/sprites/ghost_cyan.png"),
-        Texture::from_file("./images/sprites/pacman.png"),
-        Texture::from_file("./images/sprites/deadghost.png"),
-        Texture::from_file("./images/sprites/deadghost2.png"),
+        Texture::from_file("./assets/sprites/ghost_red.png"),
+        Texture::from_file("./assets/sprites/ghost_pink.png"),
+        Texture::from_file("./assets/sprites/ghost_orange.png"),
+        Texture::from_file("./assets/sprites/ghost_cyan.png"),
+        Texture::from_file("./assets/sprites/pacman.png"),
+        Texture::from_file("./assets/sprites/deadghost.png"),
+        Texture::from_file("./assets/sprites/deadghost2.png"),
     ];
 
     let gameover_sprites = [
-        Texture::from_file("./images/sprites/deadghost.png"),
-        Texture::from_file("./images/sprites/deadghost2.png"),
+        Texture::from_file("./assets/sprites/deadghost.png"),
+        Texture::from_file("./assets/sprites/deadghost2.png"),
     ];
 
     let mut framebuffer = Framebuffer::new(framebuffer_width, framebuffer_height);
@@ -81,6 +85,7 @@ fn main() {
                     player = p;
                     start_time = Instant::now();
                     state = GameState::Playing;
+                    audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");
                 }
             }
             GameState::Playing => {
@@ -89,6 +94,7 @@ fn main() {
                 if remaining.is_zero() {
                     println!("¡Se acabó el tiempo!");
                     state = GameState::TimeUp;
+                    audio_manager.stop_music();
                     render_gameover_screen(&mut framebuffer, &gameover_sprites);
                 } else {
                     process_events(&window, &mut player, &maze, BLOCK_SIZE);
@@ -100,6 +106,7 @@ fn main() {
                     if maze.get(j).and_then(|row| row.get(i)) == Some(&'g') {
                         println!("¡Meta alcanzada!");
                         state = GameState::Success;
+                        audio_manager.stop_music();
                         render_success_screen(&mut framebuffer, &sprites);
                     } else {
                         render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
@@ -119,6 +126,7 @@ fn main() {
                     player = p;
                     start_time = Instant::now();
                     state = GameState::Playing;
+                    audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");
                 }
             }
         }
