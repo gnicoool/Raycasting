@@ -73,6 +73,11 @@ fn main() {
     let pastilla_sprite = Texture::from_file("./assets/sprites/pastilla.png");
     let dead_ghost_sprite = Texture::from_file("./assets/sprites/deadghost_animado.png");
     let cereza_sprite = Texture::from_file("./assets/sprites/Cereza.png");
+    let musica_fondo = "./assets/sound/fondoTaylor.mpeg";
+    let sound_bienvenida = "./assets/sound/Bienvenida.mp3";
+    let sound_gameover = "./assets/sound/GameOver.mp3";
+    let sound_success = "./assets/sound/exito.mp3";
+    let sound_eat = "./assets/sound/eat.mp3";
 
     const PASTILLA_ANIM_FRAMES: usize = 4;
     const PASTILLA_ANIM_INTERVAL_MS: u128 = 150;
@@ -98,6 +103,8 @@ fn main() {
     let mut start_time = Instant::now();
     let mut state = GameState::Welcome;
 
+    audio_manager.play_sound_effect(sound_bienvenida);
+
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let frame_start = Instant::now();
 
@@ -117,7 +124,7 @@ fn main() {
                     kills = 0;
                     start_time = Instant::now();
                     state = GameState::Playing;
-                    audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");
+                    audio_manager.play_background_music(musica_fondo);
                 }
             }
             GameState::Playing => {
@@ -126,6 +133,7 @@ fn main() {
                 if remaining.is_zero() {
                     state = GameState::TimeUp;
                     audio_manager.stop_music();
+                    audio_manager.play_sound_effect(sound_gameover);
                     render_gameover_screen(&mut framebuffer, &gameover_sprites);
                 } else {
                     process_events(&window, &mut player, &maze, BLOCK_SIZE);
@@ -135,6 +143,7 @@ fn main() {
                     pastillas.retain(|&p| !same_cell(BLOCK_SIZE, player.pos, p));
                     if pastillas.len() != before {
                         ghost.frighten();
+                        audio_manager.play_sound_effect(sound_eat);
                     }
 
                     ghost.update(player.pos, &maze, BLOCK_SIZE);
@@ -143,6 +152,7 @@ fn main() {
                     let mut caught = false;
                     if same_cell(BLOCK_SIZE, player.pos, ghost.pos) {
                         if ghost.is_frightened() {
+                            audio_manager.play_sound_effect(sound_eat);
                             kills += 1;
                             ghost.respawn();
                         } else {
@@ -153,10 +163,12 @@ fn main() {
                     if caught {
                         state = GameState::Caught;
                         audio_manager.stop_music();
+                        audio_manager.play_sound_effect(sound_gameover);
                         render_gameover_screen(&mut framebuffer, &gameover_sprites);
                     } else if kills >= required_kills && same_cell(BLOCK_SIZE, player.pos, goal_pos) {
                         state = GameState::Success;
                         audio_manager.stop_music();
+                        audio_manager.play_sound_effect(sound_success);
                         render_success_screen(&mut framebuffer, &sprites);
                     } else {
                         let depth_buffer =
@@ -238,7 +250,7 @@ fn main() {
                     kills = 0;
                     start_time = Instant::now();
                     state = GameState::Playing;
-                    audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");
+                    audio_manager.play_background_music(musica_fondo);
                 }
             }
         }
