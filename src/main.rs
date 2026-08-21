@@ -18,7 +18,7 @@ use crate::ghost::Ghost;
 use crate::maze::{find_cell, load_maze, same_cell, Maze};
 use crate::pantalla::{render_gameover_screen, render_success_screen, render_welcome_screen};
 use crate::player::{process_events, Player};
-use crate::render::{render_3d, render_minimap, render_sprite, render_timer};
+use crate::render::{render_3d, render_minimap, render_sprite, render_sprite_frame, render_sprite_grid_frame, render_timer};
 use crate::texture::Texture;
 use crate::audio::AudioManager;
 
@@ -36,11 +36,11 @@ enum GameState {
 
 /// Recarga el laberinto y arma el estado inicial
 fn reset_game(maze_path: &str, block_size: usize) -> (Maze, Player, Ghost, Vec2, Vec<Vec2>, u32) {
-    let (maze, player, pellets) = load_maze(maze_path, block_size);
+    let (maze, player, pastillas) = load_maze(maze_path, block_size);
     let goal_pos = find_cell(&maze, block_size, 'g').unwrap_or(player.pos);
     let ghost = Ghost::new(goal_pos);
     let required_kills = 2 as u32;
-    (maze, player, ghost, goal_pos, pellets, required_kills)
+    (maze, player, ghost, goal_pos, pastillas, required_kills)
 }
 
 fn main() {
@@ -70,7 +70,16 @@ fn main() {
         Texture::from_file("./assets/sprites/deadghost2.png"),
     ];
 
-    let pellet_texture = Texture::from_file("./assets/sprites/cereza.png");
+    let pastilla_sprite = Texture::from_file("./assets/sprites/pastilla.png");
+    let dead_ghost_sprite = Texture::from_file("./assets/sprites/deadghost_animado.png");
+    let cereza_sprite = Texture::from_file("./assets/sprites/Cereza.png");
+
+    const PASTILLA_ANIM_FRAMES: usize = 4;
+    const PASTILLA_ANIM_INTERVAL_MS: u128 = 150;
+    let pastilla_anim_start = Instant::now();
+
+    const CEREZA_BLINK_INTERVAL_MS: u128 = 400;
+    let cereza_anim_start = Instant::now();
 
     let mut framebuffer = Framebuffer::new(framebuffer_width, framebuffer_height);
     framebuffer.set_background_color(0x333355);
@@ -83,7 +92,7 @@ fn main() {
     )
     .unwrap();
 
-    let (mut maze, mut player, mut ghost, mut goal_pos, mut pellets, mut required_kills) =
+    let (mut maze, mut player, mut ghost, mut goal_pos, mut pastillas, mut required_kills) =
         reset_game("./maze.txt", BLOCK_SIZE);
     let mut kills: u32 = 0;
     let mut start_time = Instant::now();
@@ -103,7 +112,7 @@ fn main() {
                     player = p;
                     ghost = g;
                     goal_pos = gp;
-                    pellets = pl;
+                    pastillas = pl;
                     required_kills = rk;
                     kills = 0;
                     start_time = Instant::now();
@@ -122,9 +131,9 @@ fn main() {
                     process_events(&window, &mut player, &maze, BLOCK_SIZE);
 
                     //Si se comen una pastilla se quita del mapa
-                    let before = pellets.len();
-                    pellets.retain(|&p| !same_cell(BLOCK_SIZE, player.pos, p));
-                    if pellets.len() != before {
+                    let before = pastillas.len();
+                    pastillas.retain(|&p| !same_cell(BLOCK_SIZE, player.pos, p));
+                    if pastillas.len() != before {
                         ghost.frighten();
                     }
 
@@ -153,26 +162,62 @@ fn main() {
                         let depth_buffer =
                             render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
 
-                        for &pellet_pos in &pellets {
-                            render_sprite(
+                        let pastilla_frame = ((pastilla_anim_start.elapsed().as_millis()
+                            / PASTILLA_ANIM_INTERVAL_MS)
+                            % PASTILLA_ANIM_FRAMES as u128) as usize;
+
+                        for &pastilla_pos in &pastillas {
+                            render_sprite_grid_frame(
                                 &mut framebuffer,
                                 &player,
-                                pellet_pos,
-                                &pellet_texture,
+                                pastilla_pos,
+                                &pastilla_sprite,
                                 &depth_buffer,
                                 0.3,
+                                pastilla_frame,
+                                2,
+                                2,
                             );
                         }
 
-                        render_sprite(
-                            &mut framebuffer,
-                            &player,
-                            ghost.pos,
-                            &sprites[ghost.sprite_index],
-                            &depth_buffer,
-                            0.6,
-                        );
-                        render_minimap(&mut framebuffer, &maze, &player, ghost.pos, &pellets);
+                        if ghost.is_frightened() {
+                            render_sprite_frame(
+                                &mut framebuffer,
+                                &player,
+                                ghost.pos,
+                                &dead_ghost_sprite,
+                                &depth_buffer,
+                                0.6,
+                                ghost.frightened_frame(),
+                                2,
+                            );
+                        } else {
+                            render_sprite(
+                                &mut framebuffer,
+                                &player,
+                                ghost.pos,
+                                &sprites[ghost.sprite_index],
+                                &depth_buffer,
+                                0.6,
+                            );
+                        }
+
+                        if kills >= required_kills {
+                            let cereza_frame = ((cereza_anim_start.elapsed().as_millis()
+                                / CEREZA_BLINK_INTERVAL_MS)
+                                % 2) as usize;
+                            render_sprite_frame(
+                                &mut framebuffer,
+                                &player,
+                                goal_pos,
+                                &cereza_sprite,
+                                &depth_buffer,
+                                0.5,
+                                cereza_frame,
+                                2,
+                            );
+                        }
+                        render_minimap(&mut framebuffer, &maze, &player, ghost.pos, &pastillas);
                         render_timer(&mut framebuffer, &maze, remaining);
                     }
                 }
@@ -188,7 +233,7 @@ fn main() {
                     player = p;
                     ghost = g;
                     goal_pos = gp;
-                    pellets = pl;
+                    pastillas = pl;
                     required_kills = rk;
                     kills = 0;
                     start_time = Instant::now();

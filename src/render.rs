@@ -69,7 +69,7 @@ pub fn render_minimap(
     maze: &Maze,
     player: &Player,
     ghost_pos: Vec2,
-    pellets: &[Vec2],
+    pastillas: &[Vec2],
 ) {
     let rows = maze.len();
     let cols = maze.iter().map(|line| line.len()).max().unwrap_or(0);
@@ -103,11 +103,11 @@ pub fn render_minimap(
     }
 
     framebuffer.set_current_color(0x00FFFF);
-    for &pellet_pos in pellets {
-        let pellet_x = MINIMAP_MARGIN + (pellet_pos.x * scale) as usize;
-        let pellet_y = MINIMAP_MARGIN + (pellet_pos.y * scale) as usize;
-        for x in pellet_x.saturating_sub(1)..=pellet_x + 1 {
-            for y in pellet_y.saturating_sub(1)..=pellet_y + 1 {
+    for &pastilla_pos in pastillas {
+        let pastilla_x = MINIMAP_MARGIN + (pastilla_pos.x * scale) as usize;
+        let pastilla_y = MINIMAP_MARGIN + (pastilla_pos.y * scale) as usize;
+        for x in pastilla_x.saturating_sub(1)..=pastilla_x + 1 {
+            for y in pastilla_y.saturating_sub(1)..=pastilla_y + 1 {
                 framebuffer.point(x, y);
             }
         }
@@ -275,6 +275,39 @@ pub fn render_sprite(
     depth_buffer: &[f32],
     scale: f32,
 ) {
+    render_sprite_grid_frame(framebuffer, player, sprite_pos, texture, depth_buffer, scale, 0, 1, 1);
+}
+
+/// Igual que `render_sprite` pero permite elegir un cuadro de una spritesheet
+/// apilada verticalmente (frame_count cuadros de igual alto).
+pub fn render_sprite_frame(
+    framebuffer: &mut Framebuffer,
+    player: &Player,
+    sprite_pos: Vec2,
+    texture: &Texture,
+    depth_buffer: &[f32],
+    scale: f32,
+    frame_index: usize,
+    frame_count: usize,
+) {
+    render_sprite_grid_frame(framebuffer, player, sprite_pos, texture, depth_buffer, scale, frame_index, 1, frame_count);
+}
+
+/// Igual que `render_sprite` pero permite elegir un cuadro de una spritesheet
+/// organizada en una grilla de `cols` x `rows` cuadros de igual tamaño,
+/// numerados por fila de izquierda a derecha y de arriba hacia abajo
+/// (0 = arriba-izq, 1 = arriba-der, cols = siguiente fila, ...).
+pub fn render_sprite_grid_frame(
+    framebuffer: &mut Framebuffer,
+    player: &Player,
+    sprite_pos: Vec2,
+    texture: &Texture,
+    depth_buffer: &[f32],
+    scale: f32,
+    frame_index: usize,
+    cols: usize,
+    rows: usize,
+) {
     let w = framebuffer.width as f32;
     let h = framebuffer.height as f32;
 
@@ -313,17 +346,31 @@ pub fn render_sprite(
     let top = (horizonte - sprite_size / 2.0).max(0.0) as usize;
     let bottom = (horizonte + sprite_size / 2.0).min(h - 1.0) as usize;
 
+    let cols = cols.max(1);
+    let rows = rows.max(1);
+    let frame_count = cols * rows;
+    let frame_index = frame_index.min(frame_count.saturating_sub(1));
+    let frame_col = frame_index % cols;
+    let frame_row = frame_index / cols;
+
+    let frame_width = texture.width / cols;
+    let frame_height = texture.height / rows;
+    let x_offset = frame_col * frame_width;
+    let y_offset = frame_row * frame_height;
+
     for x in left..=right.min(framebuffer.width.saturating_sub(1)) {
         if corrected_distance >= depth_buffer[x] {
             continue;
         }
 
-        let tex_x = (((x as f32 - (screen_x - sprite_size / 2.0)) / sprite_size)
-            * texture.width as f32) as usize;
+        let tex_x_local = (((x as f32 - (screen_x - sprite_size / 2.0)) / sprite_size)
+            * frame_width as f32) as usize;
+        let tex_x = x_offset + tex_x_local.min(frame_width.saturating_sub(1));
 
         for y in top..=bottom.min(framebuffer.height.saturating_sub(1)) {
-            let tex_y = (((y as f32 - (horizonte - sprite_size / 2.0)) / sprite_size)
-                * texture.height as f32) as usize;
+            let tex_y_local = (((y as f32 - (horizonte - sprite_size / 2.0)) / sprite_size)
+                * frame_height as f32) as usize;
+            let tex_y = y_offset + tex_y_local.min(frame_height.saturating_sub(1));
 
             if texture.get_alpha(tex_x, tex_y) == 0 {
                 continue;

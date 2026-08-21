@@ -83,7 +83,7 @@ pub fn cast_ray(
             maze[map_y as usize][map_x as usize]
         };
 
-        if cell != ' ' {
+        if !matches!(cell, ' ' | 'g' | 'G') {
             // distancia cruda por celda que recorre hasta que choca, se resta delta porque ya se sumó de más al entrar a la celda con la pared
             let dist_cells = if side == 0 {
                 side_dist_x - delta_dist_x

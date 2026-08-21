@@ -5,7 +5,10 @@ use nalgebra_glm::Vec2;
 use rand::Rng;
 use crate::maze::{Maze, is_wall};
 
+//Tiempo de fantasma huida
 const FRIGHTENED_DURATION: Duration = Duration::from_secs(10);
+const FRIGHTENED_WARNING: Duration = Duration::from_secs(3);
+const BLINK_INTERVAL_MS: u128 = 150;
 
 type Cell = (i32, i32);
 
@@ -143,6 +146,26 @@ impl Ghost {
 
     pub fn is_frightened(&self) -> bool {
         self.frightened_until.is_some_and(|t| Instant::now() < t)
+    }
+
+    //Animacion de sprite de fantasma para que parpadee cuando se termina el tiempo
+    pub fn frightened_frame(&self) -> usize {
+        let Some(until) = self.frightened_until else {
+            return 0;
+        };
+        let now = Instant::now();
+        if now >= until {
+            return 0;
+        }
+
+        let remaining = until - now;
+        if remaining > FRIGHTENED_WARNING {
+            return 0;
+        }
+
+        let start = until - FRIGHTENED_DURATION;
+        let elapsed_ms = now.duration_since(start).as_millis();
+        ((elapsed_ms / BLINK_INTERVAL_MS) % 2) as usize
     }
 
     pub fn respawn(&mut self) {

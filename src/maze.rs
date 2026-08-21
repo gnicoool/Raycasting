@@ -16,7 +16,7 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player, Vec<Vec2>)
     let mut maze: Maze = Vec::new();
 
     let mut player_pos: Option<Vec2> = None;
-    let mut pellets: Vec<Vec2> = Vec::new();
+    let mut pastillas: Vec<Vec2> = Vec::new();
 
     for (row, line) in reader.lines().enumerate() {
         let line = line.expect("no se pudo leer una línea del laberinto");
@@ -33,7 +33,7 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player, Vec<Vec2>)
             } else if character == 'O' {
                 let x = col * block_size + block_size / 2;
                 let y = row * block_size + block_size / 2;
-                pellets.push(Vec2::new(x as f32, y as f32));
+                pastillas.push(Vec2::new(x as f32, y as f32));
 
                 cells.push(' ');
             } else {
@@ -52,7 +52,7 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player, Vec<Vec2>)
         y_was_down: false,
     };
 
-    (maze, player, pellets)
+    (maze, player, pastillas)
 }
 
 pub fn find_cell(maze: &Maze, block_size: usize, target: char) -> Option<Vec2> {
