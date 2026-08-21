@@ -73,6 +73,8 @@ fn main() {
     let pastilla_sprite = Texture::from_file("./assets/sprites/pastilla.png");
     let dead_ghost_sprite = Texture::from_file("./assets/sprites/deadghost_animado.png");
     let cereza_sprite = Texture::from_file("./assets/sprites/Cereza.png");
+    let miss_pacman_sprite = Texture::from_file("./assets/sprites/MissPacman.png");
+    let pacman_sprite = Texture::from_file("./assets/sprites/pacman.png");
     let musica_fondo = "./assets/sound/fondoTaylor.mpeg";
     let sound_bienvenida = "./assets/sound/Bienvenida.mp3";
     let sound_gameover = "./assets/sound/GameOver.mp3";
@@ -101,7 +103,9 @@ fn main() {
         reset_game("./maze.txt", BLOCK_SIZE);
     let mut kills: u32 = 0;
     let mut start_time = Instant::now();
+    let mut success_enter_time = Instant::now();
     let mut state = GameState::Welcome;
+    let app_start = Instant::now();
 
     audio_manager.play_sound_effect(sound_bienvenida);
 
@@ -112,7 +116,13 @@ fn main() {
 
         match state {
             GameState::Welcome => {
-                render_welcome_screen(&mut framebuffer, &sprites);
+                render_welcome_screen(
+                    &mut framebuffer,
+                    &sprites[0..4],
+                    &sprites[4],
+                    &dead_ghost_sprite,
+                    app_start.elapsed().as_secs_f32(),
+                );
                 if window.is_key_down(Key::Enter) {
                     let (m, p, g, gp, pl, rk) = reset_game("./maze.txt", BLOCK_SIZE);
                     maze = m;
@@ -167,9 +177,10 @@ fn main() {
                         render_gameover_screen(&mut framebuffer, &gameover_sprites);
                     } else if kills >= required_kills && same_cell(BLOCK_SIZE, player.pos, goal_pos) {
                         state = GameState::Success;
+                        success_enter_time = Instant::now();
                         audio_manager.stop_music();
                         audio_manager.play_sound_effect(sound_success);
-                        render_success_screen(&mut framebuffer, &sprites);
+                        render_success_screen(&mut framebuffer, &miss_pacman_sprite, &pacman_sprite, 0.0);
                     } else {
                         let depth_buffer =
                             render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
@@ -236,7 +247,12 @@ fn main() {
             }
             GameState::Success | GameState::TimeUp | GameState::Caught => {
                 match state {
-                    GameState::Success => render_success_screen(&mut framebuffer, &sprites),
+                    GameState::Success => render_success_screen(
+                        &mut framebuffer,
+                        &miss_pacman_sprite,
+                        &pacman_sprite,
+                        success_enter_time.elapsed().as_secs_f32(),
+                    ),
                     _ => render_gameover_screen(&mut framebuffer, &gameover_sprites),
                 }
                 if window.is_key_down(Key::R) {

@@ -278,8 +278,7 @@ pub fn render_sprite(
     render_sprite_grid_frame(framebuffer, player, sprite_pos, texture, depth_buffer, scale, 0, 1, 1);
 }
 
-/// Igual que `render_sprite` pero permite elegir un cuadro de una spritesheet
-/// apilada verticalmente (frame_count cuadros de igual alto).
+/// render sprite que permite elegir frames y asi animar el sprite
 pub fn render_sprite_frame(
     framebuffer: &mut Framebuffer,
     player: &Player,

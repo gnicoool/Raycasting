@@ -75,14 +75,35 @@ fn fill_background(framebuffer: &mut Framebuffer, color: u32) {
     }
 }
 
-/// Dibuja un sprite con transparencia
-fn draw_sprite(framebuffer: &mut Framebuffer, sprite: &Texture, xo: usize, yo: usize, scale: usize) {
-    for sy in 0..sprite.height {
-        for sx in 0..sprite.width {
-            if sprite.get_alpha(sx, sy) < 128 {
+/// Dibuja un cuadro de una spritesheet como render_sprite_grid_frame
+fn draw_sprite_grid_frame(
+    framebuffer: &mut Framebuffer,
+    sprite: &Texture,
+    xo: usize,
+    yo: usize,
+    scale: usize,
+    frame_index: usize,
+    cols: usize,
+    rows: usize,
+    flip_x: bool,
+) {
+    let cols = cols.max(1);
+    let rows = rows.max(1);
+    let frame_w = sprite.width / cols;
+    let frame_h = sprite.height / rows;
+    let frame_index = frame_index.min(cols * rows - 1);
+    let x_off = (frame_index % cols) * frame_w;
+    let y_off = (frame_index / cols) * frame_h;
+
+    for sy in 0..frame_h {
+        for sx in 0..frame_w {
+            let sample_x = if flip_x { frame_w - 1 - sx } else { sx };
+            let tex_x = x_off + sample_x;
+            let tex_y = y_off + sy;
+            if sprite.get_alpha(tex_x, tex_y) < 128 {
                 continue;
             }
-            framebuffer.set_current_color(sprite.get_pixel(sx, sy));
+            framebuffer.set_current_color(sprite.get_pixel(tex_x, tex_y));
             let px = xo + sx * scale;
             let py = yo + sy * scale;
             for dx in 0..scale {
@@ -94,7 +115,10 @@ fn draw_sprite(framebuffer: &mut Framebuffer, sprite: &Texture, xo: usize, yo: u
     }
 }
 
-/// Para dibujar varias sprites en fila
+fn draw_sprite(framebuffer: &mut Framebuffer, sprite: &Texture, xo: usize, yo: usize, scale: usize, flip_x: bool) {
+    draw_sprite_grid_frame(framebuffer, sprite, xo, yo, scale, 0, 1, 1, flip_x);
+}
+
 fn draw_sprite_row(framebuffer: &mut Framebuffer, sprites: &[Texture], yo: usize, scale: usize, gap: usize) {
     let sprite_w = sprites.first().map(|s| s.width).unwrap_or(0) * scale;
     let spacing = sprite_w + gap;
@@ -102,33 +126,113 @@ fn draw_sprite_row(framebuffer: &mut Framebuffer, sprites: &[Texture], yo: usize
     let start_x = framebuffer.width.saturating_sub(total_w) / 2;
 
     for (i, sprite) in sprites.iter().enumerate() {
-        draw_sprite(framebuffer, sprite, start_x + i * spacing, yo, scale);
+        draw_sprite(framebuffer, sprite, start_x + i * spacing, yo, scale, false);
     }
 }
 
+/// Fila de sprites
+fn draw_sprite_frame_row(
+    framebuffer: &mut Framebuffer,
+    items: &[(&Texture, usize, usize, usize)],
+    yo: usize,
+    scale: usize,
+    gap: usize,
+) {
+    let widths: Vec<usize> = items
+        .iter()
+        .map(|&(tex, cols, _, _)| (tex.width / cols.max(1)) * scale)
+        .collect();
+    let total_w: usize = widths.iter().sum::<usize>() + gap * items.len().saturating_sub(1);
+    let mut x = framebuffer.width.saturating_sub(total_w) / 2;
+
+    for (i, &(tex, cols, rows, frame)) in items.iter().enumerate() {
+        draw_sprite_grid_frame(framebuffer, tex, x, yo, scale, frame, cols, rows, false);
+        x += widths[i] + gap;
+    }
+}
+
+
+/// Hace rebotar un valor entre 0 y `range` (movimiento de ida y vuelta tipo "ping-pong").
+fn ping_pong(t: f32, range: f32) -> f32 {
+    if range <= 0.0 {
+        return 0.0;
+    }
+    let cycle = 2.0 * range;
+    let x = t.rem_euclid(cycle);
+    if x < range {
+        x
+    } else {
+        cycle - x
+    }
+}
+
+fn chomp_frame(elapsed_secs: f32, speed: f32) -> usize {
+    ping_pong(elapsed_secs * speed, 2.0).round() as usize
+}
+
+fn dead_ghost_blink_frame(elapsed_secs: f32) -> usize {
+    const BLINK_INTERVAL_SECS: f32 = 0.35;
+    ((elapsed_secs / BLINK_INTERVAL_SECS) as usize) % 2
+}
+
 /// Pantalla de bienvenida
-pub fn render_welcome_screen(framebuffer: &mut Framebuffer, sprites: &[Texture]) {
+pub fn render_welcome_screen(
+    framebuffer: &mut Framebuffer,
+    ghosts: &[Texture],
+    pacman: &Texture,
+    dead_ghost: &Texture,
+    elapsed_secs: f32,
+) {
     fill_background(framebuffer, 0x0a0a2a);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, 90, 8, "BIENVENIDO", 0xFFFF00);
 
-    let sprite_scale = 5;
-    let sprite_y = framebuffer.height / 2 - (32 * sprite_scale) / 2;
-    draw_sprite_row(framebuffer, sprites, sprite_y, sprite_scale, 30);
+    let scale = 5;
+    let sprite_y = framebuffer.height / 2 - (32 * scale) / 2;
+
+    let mut items: Vec<(&Texture, usize, usize, usize)> =
+        ghosts.iter().map(|g| (g, 1, 1, 0)).collect();
+    const WELCOME_CHOMP_SPEED: f32 = 9.0; // cuadros por segundo
+    items.push((pacman, 2, 2, chomp_frame(elapsed_secs, WELCOME_CHOMP_SPEED)));
+    items.push((dead_ghost, 1, 2, dead_ghost_blink_frame(elapsed_secs)));
+
+    draw_sprite_frame_row(framebuffer, &items, sprite_y, scale, 30);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "ENTER JUGAR", 0x00FF00);
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC SALIR", 0xFF5555);
 }
 
 /// Pantalla de exito
-pub fn render_success_screen(framebuffer: &mut Framebuffer, sprites: &[Texture]) {
+pub fn render_success_screen(framebuffer: &mut Framebuffer, miss_pacman: &Texture, pacman: &Texture, elapsed_secs: f32) {
     fill_background(framebuffer, 0x0a2a0a);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, 90, 8, "GANASTE", 0xFFFF00);
 
-    let sprite_scale = 5;
-    let sprite_y = framebuffer.height / 2 - (32 * sprite_scale) / 2;
-    draw_sprite_row(framebuffer, sprites, sprite_y, sprite_scale, 30);
+    let scale = 6;
+    let frame_w = (miss_pacman.width / 2) * scale;
+    let frame_h = (miss_pacman.height / 2) * scale;
+    let sprite_y = framebuffer.height / 2 - frame_h / 2;
+
+    const SLIDE_DURATION: f32 = 1.4;
+    let t = (elapsed_secs / SLIDE_DURATION).clamp(0.0, 1.0);
+    let eased = 1.0 - (1.0 - t) * (1.0 - t);
+
+    const KISS_GAP: usize = 12;
+    let center = framebuffer.width / 2;
+    let final_left_x = center.saturating_sub(KISS_GAP / 2 + frame_w) as f32;
+    let final_right_x = (center + KISS_GAP / 2) as f32;
+
+    let start_left_x = 0.0;
+    let start_right_x = (framebuffer.width - frame_w) as f32;
+
+    let miss_pacman_x = (start_left_x + (final_left_x - start_left_x) * eased) as usize;
+    let pacman_x = (start_right_x + (final_right_x - start_right_x) * eased) as usize;
+
+    const KISS_CHOMP_SPEED: f32 = 3.0; // cuadros por segundo, despacio
+    let frame = chomp_frame(elapsed_secs, KISS_CHOMP_SPEED);
+
+    draw_sprite_grid_frame(framebuffer, miss_pacman, miss_pacman_x, sprite_y, scale, frame, 2, 2, false);
+    draw_sprite_grid_frame(framebuffer, pacman, pacman_x, sprite_y, scale, frame, 2, 2, true);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "R JUGAR DE NUEVO", 0x00FF00);
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC SALIR", 0xFF5555);
