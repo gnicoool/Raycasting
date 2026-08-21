@@ -48,6 +48,19 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
     (maze, player)
 }
 
+pub fn find_cell(maze: &Maze, block_size: usize, target: char) -> Option<Vec2> {
+    for (row, line) in maze.iter().enumerate() {
+        for (col, &cell) in line.iter().enumerate() {
+            if cell.eq_ignore_ascii_case(&target) {
+                let x = col * block_size + block_size / 2;
+                let y = row * block_size + block_size / 2;
+                return Some(Vec2::new(x as f32, y as f32));
+            }
+        }
+    }
+    None
+}
+
 //Verifica si la posicion es pared, false si es camino libre
 pub fn is_wall(maze: &Maze, block_size: usize, pos: Vec2) -> bool {
     let x = pos.x as usize / block_size;

@@ -1,5 +1,6 @@
 use std::f32::consts::PI;
 use std::time::Duration;
+use nalgebra_glm::Vec2;
 
 use crate::caster::cast_ray;
 use crate::framebuffer::Framebuffer;
@@ -63,7 +64,7 @@ fn draw_cell(framebuffer: &mut Framebuffer, xo: usize, yo: usize, cell_size: usi
 }
 
 /// Dibuja mapa encima del 3D en la esquina
-pub fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player) {
+pub fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player, ghost_pos: Vec2) {
     let rows = maze.len();
     let cols = maze.iter().map(|line| line.len()).max().unwrap_or(0);
     let map_width = cols * MINIMAP_CELL_SIZE;
@@ -91,6 +92,16 @@ pub fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Playe
     framebuffer.set_current_color(0xFFFF00);
     for x in player_x.saturating_sub(2)..=player_x + 2 {
         for y in player_y.saturating_sub(2)..=player_y + 2 {
+            framebuffer.point(x, y);
+        }
+    }
+
+    let ghost_x = MINIMAP_MARGIN + (ghost_pos.x * scale) as usize;
+    let ghost_y = MINIMAP_MARGIN + (ghost_pos.y * scale) as usize;
+
+    framebuffer.set_current_color(0xFF0000);
+    for x in ghost_x.saturating_sub(2)..=ghost_x + 2 {
+        for y in ghost_y.saturating_sub(2)..=ghost_y + 2 {
             framebuffer.point(x, y);
         }
     }
@@ -173,13 +184,15 @@ pub fn render_3d(
     player: &Player,
     wall_texture: &Texture,
     column_texture: &Texture,
-) {
+) -> Vec<f32> {
     let w = framebuffer.width as f32;
     let h = framebuffer.height as f32;
 
     let horizonte = h / 2.0;
     let d_plano = (w / 2.0) / (FOV / 2.0).tan();
     let delta_b = FOV / (w - 1.0);
+
+    let mut depth_buffer = vec![f32::MAX; framebuffer.width];
 
     for i in 0..framebuffer.width {
         // ángulo del rayo
@@ -189,6 +202,7 @@ pub fn render_3d(
         let intersect = cast_ray(framebuffer, maze, player, angle, BLOCK_SIZE, false);
 
         let distancia_corregida = (intersect.distance * b_i.cos()).max(0.0001);
+        depth_buffer[i] = distancia_corregida;
 
         let altura = BLOCK_SIZE as f32 / distancia_corregida * d_plano;
 
@@ -229,6 +243,77 @@ pub fn render_3d(
         framebuffer.set_current_color(0x000000);
         for y in abajo as usize..framebuffer.height {
             framebuffer.point(i, y);
+        }
+    }
+
+    depth_buffer
+}
+
+/// Dibuja sprite usa depth_buffer para no pintar el sprite en las columnas donde hay pared
+pub fn render_sprite(
+    framebuffer: &mut Framebuffer,
+    player: &Player,
+    sprite_pos: Vec2,
+    texture: &Texture,
+    depth_buffer: &[f32],
+    scale: f32,
+) {
+    let w = framebuffer.width as f32;
+    let h = framebuffer.height as f32;
+
+    let horizonte = h / 2.0;
+    let d_plano = (w / 2.0) / (FOV / 2.0).tan();
+    let delta_b = FOV / (w - 1.0);
+
+    let dx = sprite_pos.x - player.pos.x;
+    let dy = sprite_pos.y - player.pos.y;
+    let distance = (dx * dx + dy * dy).sqrt();
+
+    if distance < 1.0 {
+        return;
+    }
+
+    // ángulo del sprite relativo a hacia dónde mira el jugador
+    let mut angle_diff = dy.atan2(dx) - player.a;
+    while angle_diff > PI {
+        angle_diff -= 2.0 * PI;
+    }
+    while angle_diff < -PI {
+        angle_diff += 2.0 * PI;
+    }
+
+    if angle_diff.abs() > FOV / 2.0 + 0.3 {
+        return;
+    }
+
+    let corrected_distance = (distance * angle_diff.cos()).max(0.0001);
+    let sprite_size = BLOCK_SIZE as f32 / corrected_distance * d_plano * scale;
+
+    let screen_x = (angle_diff + FOV / 2.0) / delta_b;
+
+    let left = (screen_x - sprite_size / 2.0).max(0.0) as usize;
+    let right = (screen_x + sprite_size / 2.0).min(w - 1.0) as usize;
+    let top = (horizonte - sprite_size / 2.0).max(0.0) as usize;
+    let bottom = (horizonte + sprite_size / 2.0).min(h - 1.0) as usize;
+
+    for x in left..=right.min(framebuffer.width.saturating_sub(1)) {
+        if corrected_distance >= depth_buffer[x] {
+            continue;
+        }
+
+        let tex_x = (((x as f32 - (screen_x - sprite_size / 2.0)) / sprite_size)
+            * texture.width as f32) as usize;
+
+        for y in top..=bottom.min(framebuffer.height.saturating_sub(1)) {
+            let tex_y = (((y as f32 - (horizonte - sprite_size / 2.0)) / sprite_size)
+                * texture.height as f32) as usize;
+
+            if texture.get_alpha(tex_x, tex_y) == 0 {
+                continue;
+            }
+
+            framebuffer.set_current_color(texture.get_pixel(tex_x, tex_y));
+            framebuffer.point(x, y);
         }
     }
 }
