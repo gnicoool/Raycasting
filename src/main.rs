@@ -11,11 +11,13 @@ mod audio;
 use std::time::{Duration, Instant};
 use minifb::{Key, Window, WindowOptions};
 
+use nalgebra_glm::Vec2;
+
 use crate::framebuffer::Framebuffer;
 use crate::ghost::Ghost;
-use crate::maze::{find_cell, load_maze};
+use crate::maze::{find_cell, load_maze, same_cell, Maze};
 use crate::pantalla::{render_gameover_screen, render_success_screen, render_welcome_screen};
-use crate::player::process_events;
+use crate::player::{process_events, Player};
 use crate::render::{render_3d, render_minimap, render_sprite, render_timer};
 use crate::texture::Texture;
 use crate::audio::AudioManager;
@@ -29,6 +31,16 @@ enum GameState {
     Playing,
     Success,
     TimeUp,
+    Caught,
+}
+
+/// Recarga el laberinto y arma el estado inicial
+fn reset_game(maze_path: &str, block_size: usize) -> (Maze, Player, Ghost, Vec2, Vec<Vec2>, u32) {
+    let (maze, player, pellets) = load_maze(maze_path, block_size);
+    let goal_pos = find_cell(&maze, block_size, 'g').unwrap_or(player.pos);
+    let ghost = Ghost::new(goal_pos);
+    let required_kills = 2 as u32;
+    (maze, player, ghost, goal_pos, pellets, required_kills)
 }
 
 fn main() {
@@ -58,6 +70,8 @@ fn main() {
         Texture::from_file("./assets/sprites/deadghost2.png"),
     ];
 
+    let pellet_texture = Texture::from_file("./assets/sprites/cereza.png");
+
     let mut framebuffer = Framebuffer::new(framebuffer_width, framebuffer_height);
     framebuffer.set_background_color(0x333355);
 
@@ -69,8 +83,9 @@ fn main() {
     )
     .unwrap();
 
-    let (mut maze, mut player) = load_maze("./maze.txt", BLOCK_SIZE);
-    let mut ghost = Ghost::new(find_cell(&maze, BLOCK_SIZE, 'g').unwrap_or(player.pos));
+    let (mut maze, mut player, mut ghost, mut goal_pos, mut pellets, mut required_kills) =
+        reset_game("./maze.txt", BLOCK_SIZE);
+    let mut kills: u32 = 0;
     let mut start_time = Instant::now();
     let mut state = GameState::Welcome;
 
@@ -83,10 +98,14 @@ fn main() {
             GameState::Welcome => {
                 render_welcome_screen(&mut framebuffer, &sprites);
                 if window.is_key_down(Key::Enter) {
-                    let (m, p) = load_maze("./maze.txt", BLOCK_SIZE);
-                    ghost = Ghost::new(find_cell(&m, BLOCK_SIZE, 'g').unwrap_or(p.pos));
+                    let (m, p, g, gp, pl, rk) = reset_game("./maze.txt", BLOCK_SIZE);
                     maze = m;
                     player = p;
+                    ghost = g;
+                    goal_pos = gp;
+                    pellets = pl;
+                    required_kills = rk;
+                    kills = 0;
                     start_time = Instant::now();
                     state = GameState::Playing;
                     audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");
@@ -96,27 +115,55 @@ fn main() {
                 let remaining = TIME_LIMIT.saturating_sub(start_time.elapsed());
 
                 if remaining.is_zero() {
-                    println!("¡Se acabó el tiempo!");
                     state = GameState::TimeUp;
                     audio_manager.stop_music();
                     render_gameover_screen(&mut framebuffer, &gameover_sprites);
                 } else {
                     process_events(&window, &mut player, &maze, BLOCK_SIZE);
 
-                    // ¿el jugador llegó a la meta? Se traduce su posición en píxeles a la
-                    // celda que ocupa y se revisa si esa celda es la marca `g`.
-                    let i = player.pos.x as usize / BLOCK_SIZE;
-                    let j = player.pos.y as usize / BLOCK_SIZE;
-                    if maze.get(j).and_then(|row| row.get(i)) == Some(&'g') {
-                        println!("¡Meta alcanzada!");
+                    //Si se comen una pastilla se quita del mapa
+                    let before = pellets.len();
+                    pellets.retain(|&p| !same_cell(BLOCK_SIZE, player.pos, p));
+                    if pellets.len() != before {
+                        ghost.frighten();
+                    }
+
+                    ghost.update(player.pos, &maze, BLOCK_SIZE);
+
+                    // colisión jugador-fantasma
+                    let mut caught = false;
+                    if same_cell(BLOCK_SIZE, player.pos, ghost.pos) {
+                        if ghost.is_frightened() {
+                            kills += 1;
+                            ghost.respawn();
+                        } else {
+                            caught = true;
+                        }
+                    }
+
+                    if caught {
+                        state = GameState::Caught;
+                        audio_manager.stop_music();
+                        render_gameover_screen(&mut framebuffer, &gameover_sprites);
+                    } else if kills >= required_kills && same_cell(BLOCK_SIZE, player.pos, goal_pos) {
                         state = GameState::Success;
                         audio_manager.stop_music();
                         render_success_screen(&mut framebuffer, &sprites);
                     } else {
-                        ghost.update(player.pos, &maze, BLOCK_SIZE);
-
                         let depth_buffer =
                             render_3d(&mut framebuffer, &maze, &player, &wall_texture, &column_texture);
+
+                        for &pellet_pos in &pellets {
+                            render_sprite(
+                                &mut framebuffer,
+                                &player,
+                                pellet_pos,
+                                &pellet_texture,
+                                &depth_buffer,
+                                0.3,
+                            );
+                        }
+
                         render_sprite(
                             &mut framebuffer,
                             &player,
@@ -125,21 +172,25 @@ fn main() {
                             &depth_buffer,
                             0.6,
                         );
-                        render_minimap(&mut framebuffer, &maze, &player, ghost.pos);
+                        render_minimap(&mut framebuffer, &maze, &player, ghost.pos, &pellets);
                         render_timer(&mut framebuffer, &maze, remaining);
                     }
                 }
             }
-            GameState::Success | GameState::TimeUp => {
+            GameState::Success | GameState::TimeUp | GameState::Caught => {
                 match state {
                     GameState::Success => render_success_screen(&mut framebuffer, &sprites),
                     _ => render_gameover_screen(&mut framebuffer, &gameover_sprites),
                 }
                 if window.is_key_down(Key::R) {
-                    let (m, p) = load_maze("./maze.txt", BLOCK_SIZE);
-                    ghost = Ghost::new(find_cell(&m, BLOCK_SIZE, 'g').unwrap_or(p.pos));
+                    let (m, p, g, gp, pl, rk) = reset_game("./maze.txt", BLOCK_SIZE);
                     maze = m;
                     player = p;
+                    ghost = g;
+                    goal_pos = gp;
+                    pellets = pl;
+                    required_kills = rk;
+                    kills = 0;
                     start_time = Instant::now();
                     state = GameState::Playing;
                     audio_manager.play_background_music("assets/music/fondoTaylor.mpeg");

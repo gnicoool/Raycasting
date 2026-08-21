@@ -64,7 +64,13 @@ fn draw_cell(framebuffer: &mut Framebuffer, xo: usize, yo: usize, cell_size: usi
 }
 
 /// Dibuja mapa encima del 3D en la esquina
-pub fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Player, ghost_pos: Vec2) {
+pub fn render_minimap(
+    framebuffer: &mut Framebuffer,
+    maze: &Maze,
+    player: &Player,
+    ghost_pos: Vec2,
+    pellets: &[Vec2],
+) {
     let rows = maze.len();
     let cols = maze.iter().map(|line| line.len()).max().unwrap_or(0);
     let map_width = cols * MINIMAP_CELL_SIZE;
@@ -93,6 +99,17 @@ pub fn render_minimap(framebuffer: &mut Framebuffer, maze: &Maze, player: &Playe
     for x in player_x.saturating_sub(2)..=player_x + 2 {
         for y in player_y.saturating_sub(2)..=player_y + 2 {
             framebuffer.point(x, y);
+        }
+    }
+
+    framebuffer.set_current_color(0x00FFFF);
+    for &pellet_pos in pellets {
+        let pellet_x = MINIMAP_MARGIN + (pellet_pos.x * scale) as usize;
+        let pellet_y = MINIMAP_MARGIN + (pellet_pos.y * scale) as usize;
+        for x in pellet_x.saturating_sub(1)..=pellet_x + 1 {
+            for y in pellet_y.saturating_sub(1)..=pellet_y + 1 {
+                framebuffer.point(x, y);
+            }
         }
     }
 

@@ -8,7 +8,7 @@ use crate::player::Player;
 
 pub type Maze = Vec<Vec<char>>;
 
-pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
+pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player, Vec<Vec2>) {
     let file = File::open(filename).expect("no se pudo abrir el archivo del laberinto");
 
     let reader = BufReader::new(file);
@@ -16,6 +16,7 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
     let mut maze: Maze = Vec::new();
 
     let mut player_pos: Option<Vec2> = None;
+    let mut pellets: Vec<Vec2> = Vec::new();
 
     for (row, line) in reader.lines().enumerate() {
         let line = line.expect("no se pudo leer una línea del laberinto");
@@ -27,6 +28,12 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
                 let x = col * block_size + block_size / 2;
                 let y = row * block_size + block_size / 2;
                 player_pos = Some(Vec2::new(x as f32, y as f32));
+
+                cells.push(' ');
+            } else if character == 'O' {
+                let x = col * block_size + block_size / 2;
+                let y = row * block_size + block_size / 2;
+                pellets.push(Vec2::new(x as f32, y as f32));
 
                 cells.push(' ');
             } else {
@@ -45,7 +52,7 @@ pub fn load_maze(filename: &str, block_size: usize) -> (Maze, Player) {
         y_was_down: false,
     };
 
-    (maze, player)
+    (maze, player, pellets)
 }
 
 pub fn find_cell(maze: &Maze, block_size: usize, target: char) -> Option<Vec2> {
@@ -59,6 +66,13 @@ pub fn find_cell(maze: &Maze, block_size: usize, target: char) -> Option<Vec2> {
         }
     }
     None
+}
+
+/// Compara si dos posiciones en píxeles caen en la misma celda del grid.
+pub fn same_cell(block_size: usize, a: Vec2, b: Vec2) -> bool {
+    let ai = (a.x as usize / block_size, a.y as usize / block_size);
+    let bi = (b.x as usize / block_size, b.y as usize / block_size);
+    ai == bi
 }
 
 //Verifica si la posicion es pared, false si es camino libre
