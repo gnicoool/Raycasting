@@ -241,9 +241,9 @@ pub fn render_controls_screen(framebuffer: &mut Framebuffer) {
 
     let rule_lines = [
         "EVITA AL ENEMIGO",
-        "COME PASTILLAS PARA MATAR AL GHOST",
-        "MATA 2 VECES AL ENEMIGO",
-        "PARA DESBLOQUEAR LA SALIDA",
+        "COME PASTILLAS PARA MATAR AL ENEMIGO",
+        "MATA 2 VECES AL ENEMIGO PARA DESBLOQUEAR LA SALIDA",
+        "LA SALIDA ES LA CEREZA (PUNTO VERDE)",
     ];
     for (i, line) in rule_lines.iter().enumerate() {
         draw_menu_text_centered(framebuffer, framebuffer.width, 430 + i * 45, 4, line, 0x00FFFF);
@@ -254,7 +254,7 @@ pub fn render_controls_screen(framebuffer: &mut Framebuffer) {
 
 /// Pantalla de exito
 pub fn render_success_screen(framebuffer: &mut Framebuffer, miss_pacman: &Texture, pacman: &Texture, elapsed_secs: f32) {
-    fill_background(framebuffer, 0x0a2a0a);
+    fill_background(framebuffer, 0x0a0a2a);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, 90, 8, "GANASTE", 0xFFFF00);
 
@@ -290,7 +290,7 @@ pub fn render_success_screen(framebuffer: &mut Framebuffer, miss_pacman: &Textur
 
 /// Pantalla game over
 pub fn render_gameover_screen(framebuffer: &mut Framebuffer, sprites: &[Texture]) {
-    fill_background(framebuffer, 0x2a0a0a);
+    fill_background(framebuffer, 0x0a0a2a);
 
     draw_menu_text_centered(framebuffer, framebuffer.width, 90, 8, "GAME OVER", 0xFF3333);
 

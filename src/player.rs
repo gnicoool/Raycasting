@@ -10,9 +10,12 @@ pub struct Player {
     pub y_was_down: bool,
 }
 
-pub fn process_events(window: &Window, player: &mut Player, maze: &Maze, block_size: usize) {
+pub fn process_events(window: &Window, player: &mut Player, maze: &Maze, block_size: usize, boosted: bool) {
     const MOVE_SPEED: f32 = 10.0;
+    const BOOST_AMOUNT: f32 = 3.0;
     const ROTATION_SPEED: f32 = PI / 20.0;
+
+    let move_speed = if boosted { MOVE_SPEED + BOOST_AMOUNT } else { MOVE_SPEED };
 
     let y_is_down = window.is_key_down(Key::Y);
 
@@ -44,8 +47,8 @@ pub fn process_events(window: &Window, player: &mut Player, maze: &Maze, block_s
 
     if window.is_key_down(Key::W) {
         let new_pos = Vec2::new(
-            player.pos.x + MOVE_SPEED * player.a.cos(),
-            player.pos.y + MOVE_SPEED * player.a.sin()
+            player.pos.x + move_speed * player.a.cos(),
+            player.pos.y + move_speed * player.a.sin()
         );
         if !is_wall(maze, block_size, new_pos) {
             player.pos = new_pos;
@@ -54,8 +57,8 @@ pub fn process_events(window: &Window, player: &mut Player, maze: &Maze, block_s
 
     if window.is_key_down(Key::S) {
         let new_pos = Vec2::new(
-            player.pos.x - MOVE_SPEED * player.a.cos(),
-            player.pos.y - MOVE_SPEED * player.a.sin()
+            player.pos.x - move_speed * player.a.cos(),
+            player.pos.y - move_speed * player.a.sin()
         );
         if !is_wall(maze, block_size, new_pos) {
             player.pos = new_pos;

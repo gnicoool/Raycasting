@@ -27,8 +27,6 @@ use crate::audio::AudioManager;
 
 pub const BLOCK_SIZE: usize = 100;
 
-const TIME_LIMIT: Duration = Duration::from_secs(120);
-
 enum GameState {
     Welcome,
     Controls,
@@ -39,6 +37,7 @@ enum GameState {
 }
 
 const MAZE_PATHS: [&str; 2] = ["./maze.txt", "./maze2.txt"];
+const TIME_LIMITS: [Duration; 2] = [Duration::from_secs(120), Duration::from_secs(200)];
 
 /// Recarga el laberinto y arma el estado inicial
 fn reset_game(maze_path: &str, block_size: usize) -> (Maze, Player, Ghost, Vec2, Vec<Vec2>, u32) {
@@ -106,6 +105,7 @@ fn main() {
     .unwrap();
 
     let mut maze_path: &str = MAZE_PATHS[0];
+    let mut time_limit = TIME_LIMITS[0];
     let (mut maze, mut player, mut ghost, mut goal_pos, mut pastillas, mut required_kills) =
         reset_game(maze_path, BLOCK_SIZE);
     let mut kills: u32 = 0;
@@ -161,6 +161,7 @@ fn main() {
                         state = GameState::Controls;
                     } else {
                         maze_path = MAZE_PATHS[menu_index];
+                        time_limit = TIME_LIMITS[menu_index];
                         let (m, p, g, gp, pl, rk) = reset_game(maze_path, BLOCK_SIZE);
                         maze = m;
                         player = p;
@@ -190,7 +191,7 @@ fn main() {
                 if esc_pressed {
                     running = false;
                 }
-                let remaining = TIME_LIMIT.saturating_sub(start_time.elapsed());
+                let remaining = time_limit.saturating_sub(start_time.elapsed());
 
                 if remaining.is_zero() {
                     state = GameState::TimeUp;
@@ -198,7 +199,7 @@ fn main() {
                     audio_manager.play_sound_effect(sound_gameover);
                     render_gameover_screen(&mut framebuffer, &gameover_sprites);
                 } else {
-                    process_events(&window, &mut player, &maze, BLOCK_SIZE);
+                    process_events(&window, &mut player, &maze, BLOCK_SIZE, ghost.is_frightened());
 
                     //Si se comen una pastilla se quita del mapa
                     let before = pastillas.len();

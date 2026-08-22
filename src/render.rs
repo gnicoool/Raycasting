@@ -41,9 +41,9 @@ fn shade(color: u32) -> u32 {
 
 fn cell_color(cell: char) -> u32 {
     match cell {
-        '+' => 0x00FF00, // columnas
-        '-' => 0x0000FF, // paredes horizontales
-        '|' => 0x0000FF, // paredes verticales
+        '+' => 0x570aba, // columnas
+        '-' => 0x0b4ba8, // paredes horizontales
+        '|' => 0x0b4ba8, // paredes verticales
         'g' | 'G' => 0x00FF00, // meta
         _ => 0xFFDDDD,   // cualquier otra cosa
     }
