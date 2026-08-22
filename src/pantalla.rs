@@ -12,6 +12,7 @@ fn letter_symbol(c: char) -> Option<[u8; LETTER_HEIGHT]> {
         'D' => Some([0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110]),
         'E' => Some([0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111]),
         'G' => Some([0b01111, 0b10000, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111]),
+        'H' => Some([0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]),
         'I' => Some([0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111]),
         'J' => Some([0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100]),
         'L' => Some([0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111]),
@@ -19,11 +20,17 @@ fn letter_symbol(c: char) -> Option<[u8; LETTER_HEIGHT]> {
         'N' => Some([0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001]),
         'O' => Some([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
         'P' => Some([0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000]),
+        'Q' => Some([0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101]),
         'R' => Some([0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001]),
         'S' => Some([0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110]),
         'T' => Some([0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100]),
         'U' => Some([0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
         'V' => Some([0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100]),
+        'W' => Some([0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b10101, 0b01010]),
+        'Y' => Some([0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100]),
+        '1' => Some([0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
+        '2' => Some([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111]),
+        'Z' => Some([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111]),
         _ => None,
     }
 }
@@ -175,6 +182,9 @@ fn dead_ghost_blink_frame(elapsed_secs: f32) -> usize {
     ((elapsed_secs / BLINK_INTERVAL_SECS) as usize) % 2
 }
 
+pub const WELCOME_OPTION_COUNT: usize = 3;
+const WELCOME_OPTION_LABELS: [&str; WELCOME_OPTION_COUNT] = ["NIVEL 1", "NIVEL 2", "CONTROLES"];
+
 /// Pantalla de bienvenida
 pub fn render_welcome_screen(
     framebuffer: &mut Framebuffer,
@@ -182,13 +192,14 @@ pub fn render_welcome_screen(
     pacman: &Texture,
     dead_ghost: &Texture,
     elapsed_secs: f32,
+    selected_option: usize,
 ) {
     fill_background(framebuffer, 0x0a0a2a);
 
-    draw_menu_text_centered(framebuffer, framebuffer.width, 90, 8, "BIENVENIDO", 0xFFFF00);
+    draw_menu_text_centered(framebuffer, framebuffer.width, 60, 7, "BIENVENIDO", 0xFFFF00);
 
-    let scale = 5;
-    let sprite_y = framebuffer.height / 2 - (32 * scale) / 2;
+    let scale = 3;
+    let sprite_y = 170;
 
     let mut items: Vec<(&Texture, usize, usize, usize)> =
         ghosts.iter().map(|g| (g, 1, 1, 0)).collect();
@@ -196,10 +207,49 @@ pub fn render_welcome_screen(
     items.push((pacman, 2, 2, chomp_frame(elapsed_secs, WELCOME_CHOMP_SPEED)));
     items.push((dead_ghost, 1, 2, dead_ghost_blink_frame(elapsed_secs)));
 
-    draw_sprite_frame_row(framebuffer, &items, sprite_y, scale, 30);
+    draw_sprite_frame_row(framebuffer, &items, sprite_y, scale, 20);
 
-    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "ENTER JUGAR", 0x00FF00);
+    let menu_start_y = 400;
+    let menu_gap = 70;
+    for (i, label) in WELCOME_OPTION_LABELS.iter().enumerate() {
+        let color = if i == selected_option { 0xFFFF00 } else { 0xAAAAAA };
+        let text_scale = if i == selected_option { 6 } else { 5 };
+        draw_menu_text_centered(framebuffer, framebuffer.width, menu_start_y + i * menu_gap, text_scale, label, color);
+    }
+
+    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 140, 3, "ARRIBA ABAJO ELEGIR", 0xCCCCCC);
+    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 3, "ENTER SELECCIONAR", 0x00FF00);
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC SALIR", 0xFF5555);
+}
+
+/// Pantalla de controles
+pub fn render_controls_screen(framebuffer: &mut Framebuffer) {
+    fill_background(framebuffer, 0x0a0a2a);
+
+    draw_menu_text_centered(framebuffer, framebuffer.width, 45, 7, "CONTROLES", 0xFFFF00);
+
+    let move_lines = [
+        "W PARA MOVERSE ADELANTE",
+        "S PARA MOVERSE ATRAS",
+        "A PARA ROTAR IZQUIERDA",
+        "D PARA ROTAR DERECHA",
+        "Y PARA ROTAR CON MOUSE",
+    ];
+    for (i, line) in move_lines.iter().enumerate() {
+        draw_menu_text_centered(framebuffer, framebuffer.width, 150 + i * 45, 4, line, 0xFFFFFF);
+    }
+
+    let rule_lines = [
+        "EVITA AL ENEMIGO",
+        "COME PASTILLAS PARA MATAR AL GHOST",
+        "MATA 2 VECES AL ENEMIGO",
+        "PARA DESBLOQUEAR LA SALIDA",
+    ];
+    for (i, line) in rule_lines.iter().enumerate() {
+        draw_menu_text_centered(framebuffer, framebuffer.width, 430 + i * 45, 4, line, 0x00FFFF);
+    }
+
+    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC VOLVER", 0xFF5555);
 }
 
 /// Pantalla de exito
@@ -234,7 +284,7 @@ pub fn render_success_screen(framebuffer: &mut Framebuffer, miss_pacman: &Textur
     draw_sprite_grid_frame(framebuffer, miss_pacman, miss_pacman_x, sprite_y, scale, frame, 2, 2, false);
     draw_sprite_grid_frame(framebuffer, pacman, pacman_x, sprite_y, scale, frame, 2, 2, true);
 
-    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "R JUGAR DE NUEVO", 0x00FF00);
+    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "R MENU", 0x00FF00);
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC SALIR", 0xFF5555);
 }
 
@@ -248,6 +298,6 @@ pub fn render_gameover_screen(framebuffer: &mut Framebuffer, sprites: &[Texture]
     let sprite_y = framebuffer.height / 2 - (32 * sprite_scale) / 2;
     draw_sprite_row(framebuffer, sprites, sprite_y, sprite_scale, 40);
 
-    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "R JUGAR DE NUEVO", 0xFFFFFF);
+    draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 100, 4, "R MENU", 0xFFFFFF);
     draw_menu_text_centered(framebuffer, framebuffer.width, framebuffer.height - 60, 4, "ESC SALIR", 0xFF5555);
 }

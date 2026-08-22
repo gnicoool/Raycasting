@@ -16,7 +16,10 @@ use nalgebra_glm::Vec2;
 use crate::framebuffer::Framebuffer;
 use crate::ghost::Ghost;
 use crate::maze::{find_cell, load_maze, same_cell, Maze};
-use crate::pantalla::{render_gameover_screen, render_success_screen, render_welcome_screen};
+use crate::pantalla::{
+    render_controls_screen, render_gameover_screen, render_success_screen, render_welcome_screen,
+    WELCOME_OPTION_COUNT,
+};
 use crate::player::{process_events, Player};
 use crate::render::{render_3d, render_minimap, render_sprite, render_sprite_frame, render_sprite_grid_frame, render_timer};
 use crate::texture::Texture;
@@ -28,11 +31,14 @@ const TIME_LIMIT: Duration = Duration::from_secs(120);
 
 enum GameState {
     Welcome,
+    Controls,
     Playing,
     Success,
     TimeUp,
     Caught,
 }
+
+const MAZE_PATHS: [&str; 2] = ["./maze.txt", "./maze2.txt"];
 
 /// Recarga el laberinto y arma el estado inicial
 fn reset_game(maze_path: &str, block_size: usize) -> (Maze, Player, Ghost, Vec2, Vec<Vec2>, u32) {
@@ -44,8 +50,8 @@ fn reset_game(maze_path: &str, block_size: usize) -> (Maze, Player, Ghost, Vec2,
 }
 
 fn main() {
-    let window_width = 1300;
-    let window_height = 900;
+    let window_width = 1200;
+    let window_height = 800;
     let framebuffer_width = 1300;
     let framebuffer_height = 900;
     let frame_delay = Duration::from_millis(30);
@@ -99,20 +105,32 @@ fn main() {
     )
     .unwrap();
 
+    let mut maze_path: &str = MAZE_PATHS[0];
     let (mut maze, mut player, mut ghost, mut goal_pos, mut pastillas, mut required_kills) =
-        reset_game("./maze.txt", BLOCK_SIZE);
+        reset_game(maze_path, BLOCK_SIZE);
     let mut kills: u32 = 0;
     let mut start_time = Instant::now();
     let mut success_enter_time = Instant::now();
     let mut state = GameState::Welcome;
     let app_start = Instant::now();
 
+    let mut menu_index: usize = 0;
+    let mut up_was_down = false;
+    let mut down_was_down = false;
+    let mut enter_was_down = false;
+    let mut esc_was_down = false;
+
     audio_manager.play_sound_effect(sound_bienvenida);
 
-    while window.is_open() && !window.is_key_down(Key::Escape) {
+    let mut running = true;
+    while window.is_open() && running {
         let frame_start = Instant::now();
 
         framebuffer.clear();
+
+        let esc_is_down = window.is_key_down(Key::Escape);
+        let esc_pressed = esc_is_down && !esc_was_down;
+        esc_was_down = esc_is_down;
 
         match state {
             GameState::Welcome => {
@@ -122,22 +140,56 @@ fn main() {
                     &sprites[4],
                     &dead_ghost_sprite,
                     app_start.elapsed().as_secs_f32(),
+                    menu_index,
                 );
-                if window.is_key_down(Key::Enter) {
-                    let (m, p, g, gp, pl, rk) = reset_game("./maze.txt", BLOCK_SIZE);
-                    maze = m;
-                    player = p;
-                    ghost = g;
-                    goal_pos = gp;
-                    pastillas = pl;
-                    required_kills = rk;
-                    kills = 0;
-                    start_time = Instant::now();
-                    state = GameState::Playing;
-                    audio_manager.play_background_music(musica_fondo);
+
+                let up_is_down = window.is_key_down(Key::Up);
+                if up_is_down && !up_was_down {
+                    menu_index = (menu_index + WELCOME_OPTION_COUNT - 1) % WELCOME_OPTION_COUNT;
+                }
+                up_was_down = up_is_down;
+
+                let down_is_down = window.is_key_down(Key::Down);
+                if down_is_down && !down_was_down {
+                    menu_index = (menu_index + 1) % WELCOME_OPTION_COUNT;
+                }
+                down_was_down = down_is_down;
+
+                let enter_is_down = window.is_key_down(Key::Enter);
+                if enter_is_down && !enter_was_down {
+                    if menu_index == 2 {
+                        state = GameState::Controls;
+                    } else {
+                        maze_path = MAZE_PATHS[menu_index];
+                        let (m, p, g, gp, pl, rk) = reset_game(maze_path, BLOCK_SIZE);
+                        maze = m;
+                        player = p;
+                        ghost = g;
+                        goal_pos = gp;
+                        pastillas = pl;
+                        required_kills = rk;
+                        kills = 0;
+                        start_time = Instant::now();
+                        state = GameState::Playing;
+                        audio_manager.play_background_music(musica_fondo);
+                    }
+                }
+                enter_was_down = enter_is_down;
+
+                if esc_pressed {
+                    running = false;
+                }
+            }
+            GameState::Controls => {
+                render_controls_screen(&mut framebuffer);
+                if esc_pressed {
+                    state = GameState::Welcome;
                 }
             }
             GameState::Playing => {
+                if esc_pressed {
+                    running = false;
+                }
                 let remaining = TIME_LIMIT.saturating_sub(start_time.elapsed());
 
                 if remaining.is_zero() {
@@ -256,17 +308,10 @@ fn main() {
                     _ => render_gameover_screen(&mut framebuffer, &gameover_sprites),
                 }
                 if window.is_key_down(Key::R) {
-                    let (m, p, g, gp, pl, rk) = reset_game("./maze.txt", BLOCK_SIZE);
-                    maze = m;
-                    player = p;
-                    ghost = g;
-                    goal_pos = gp;
-                    pastillas = pl;
-                    required_kills = rk;
-                    kills = 0;
-                    start_time = Instant::now();
-                    state = GameState::Playing;
-                    audio_manager.play_background_music(musica_fondo);
+                    state = GameState::Welcome;
+                }
+                if esc_pressed {
+                    running = false;
                 }
             }
         }
