@@ -3,6 +3,10 @@
 
 Videojuego desarrollado en Rust, implementa logica de renderizado 3D mediante raycasting, renderizado 2D, persecucion de fantasmas y mecanicas inspiradas en Pacman, construido sobre las librerias minifb (ventana y entrada) y rodio (audio).
 
+## Video de demostración (haz click)
+[![Video de demostración](Raycasting.png
+)](https://youtu.be/aGT8i78qoBQ)
+
 ## Descripcion general
 
 El jugador se mueve por un laberinto en primera persona, recolecta pastillas para matar al fantasma que lo persigue, esto habilita la meta, y llega a la meta antes de que se acabe el tiempo. El proyecto incluye dos niveles distintos seleccionables desde una pantalla de bienvenida, un minimapa en tiempo real, musica de fondo, efectos de sonido y sprites animados para las pastillas, el fantasma asustado y la meta.
